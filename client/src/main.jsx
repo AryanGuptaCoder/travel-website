@@ -688,6 +688,10 @@ function Login() {
       phone: "",
     }),
     [error, setError] = useState(""),
+    [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" }),
+    [passwordMessage, setPasswordMessage] = useState(""),
+    [passwordError, setPasswordError] = useState(""),
+    [passwordSaving, setPasswordSaving] = useState(false),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     if (user) nav(user.role === "admin" ? "/admin" : "/dashboard");
@@ -1386,6 +1390,35 @@ function Admin() {
       setError(e.message);
     }
   };
+  const changeAdminPassword = async (e) => {
+    e.preventDefault();
+    setPasswordMessage("");
+    setPasswordError("");
+    if (passwordForm.newPassword.length < 12) {
+      setPasswordError("New password must be at least 12 characters.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      const result = await request("/admin/change-password", {
+        method: "PATCH",
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+      setPasswordMessage(result.message || "Password updated successfully.");
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    } catch (e) {
+      setPasswordError(e.message);
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
   const del = async (id) => {
     if (confirm("Unpublish this package?")) {
       await request("/admin/packages/" + id, { method: "DELETE" });
@@ -1408,6 +1441,7 @@ function Admin() {
             ["bookings", "Bookings", ClipboardList],
             ["inquiries", "Inquiries", Mail],
             ["users", "Customers", Users],
+            ["security", "Security", ShieldCheck],
           ].map(([k, l, I]) => (
             <button
               key={k}
@@ -1612,6 +1646,51 @@ function Admin() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+        {tab === "security" && (
+          <div className="admin-panel">
+            <h2>Admin security</h2>
+            <p>Change your administrator account password. Use at least 12 characters.</p>
+            {passwordMessage && <div className="success">{passwordMessage}</div>}
+            {passwordError && <div className="error">{passwordError}</div>}
+            <form className="admin-form" onSubmit={changeAdminPassword}>
+              <label>
+                Current password
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={passwordForm.currentPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                />
+              </label>
+              <label>
+                New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                  value={passwordForm.newPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                />
+              </label>
+              <label>
+                Confirm new password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                />
+              </label>
+              <button className="btn btn-dark" type="submit" disabled={passwordSaving}>
+                {passwordSaving ? "Updating..." : "Update password"}
+              </button>
+            </form>
           </div>
         )}
         {tab === "users" && (
