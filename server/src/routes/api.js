@@ -54,7 +54,7 @@ r.get("/auth/me", protect, (req, res) => res.json({ user: safe(req.user) }));
 r.get("/packages", async (req, res) => {
   const { q, category, sort, min, max, minDays, maxDays, departureCity, travelMonth, hotelCategory, withFlights, groupType } = req.query;
   const filter = { active: true };
-  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\r.get("/packages", async (req, res) => {
+  const escapeRegex = (value) => String(value).replace(/[.*+?^\${}()|[\]\\]/g, "\\  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\r.get("/packages", async (req, res) => {");
   const { q, category, sort, min, max } = req.query;
   const filter = { active: true };
   if (q)
