@@ -1582,9 +1582,9 @@ function Admin() {
                   <label>
                     {k.replace(/[A-Z]/g, " $&")}
                     <input
-                      required
+                      required={k !== "bestSeason"}
                       type={["price", "availableSeats", "maxGroupSize"].includes(k) ? "number" : "text"}
-                      min={["availableSeats", "maxGroupSize"].includes(k) ? 1 : undefined}
+                      min={k === "availableSeats" ? 0 : k === "maxGroupSize" ? 1 : undefined}
                       step={["availableSeats", "maxGroupSize"].includes(k) ? 1 : undefined}
                       value={form[k]}
                       onChange={(e) =>
