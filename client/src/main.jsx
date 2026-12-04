@@ -1287,93 +1287,76 @@ function Plan() {
 function Dashboard() {
   const { user } = useAuth(),
     [bookings, setBookings] = useState([]),
+    [payments, setPayments] = useState([]),
+    [paymentForms, setPaymentForms] = useState({}),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [busyPayment, setBusyPayment] = useState("");
   const loc = useLocation();
+  const loadDashboard = async () => {
+    const [b, p] = await Promise.all([request("/bookings/mine"), request("/payments/mine")]);
+    setBookings(b);
+    setPayments(p);
+  };
   useEffect(() => {
     if (loc.state?.notice) setNotice(loc.state.notice);
-    request("/bookings/mine")
-      .then(setBookings)
-      .catch((e) => setError(e.message));
+    loadDashboard().catch((e) => setError(e.message));
   }, []);
   const cancel = async (id) => {
     if (!confirm("Request cancellation for this booking?")) return;
+    try { await request(`/bookings/${id}/cancel`, { method: "PATCH" }); await loadDashboard(); }
+    catch (e) { setError(e.message); }
+  };
+  const updatePaymentForm = (id, field, value) => setPaymentForms((current) => ({
+    ...current, [id]: { ...(current[id] || { amount: "", method: "upi", transactionReference: "", proofUrl: "" }), [field]: value },
+  }));
+  const submitPayment = async (e, booking, suggestedAmount) => {
+    e.preventDefault();
+    const values = paymentForms[booking._id] || {};
+    setError(""); setNotice(""); setBusyPayment(booking._id);
     try {
-      await request(`/bookings/${id}/cancel`, { method: "PATCH" });
-      setBookings(await request("/bookings/mine"));
-    } catch (e) {
-      setError(e.message);
-    }
+      await request("/payments/manual/" + booking._id, { method: "POST", body: JSON.stringify({
+        amount: Number(values.amount || suggestedAmount), method: values.method || "upi",
+        transactionReference: values.transactionReference, proofUrl: values.proofUrl || "",
+      }) });
+      setNotice("Payment submitted. It remains pending until the travel team verifies receipt.");
+      setPaymentForms((current) => ({ ...current, [booking._id]: { ...(current[booking._id] || {}), amount: "", transactionReference: "", proofUrl: "" } }));
+      await loadDashboard();
+    } catch (e) { setError(e.message); }
+    finally { setBusyPayment(""); }
   };
   return (
     <main className="page wrap">
-      <div className="dashboard-head">
-        <div>
-          <div className="eyebrow">YOUR WANDERLY SPACE</div>
-          <h1>
-            Hello, <em>{user?.name?.split(" ")[0]}.</em>
-          </h1>
-          <p>Your next story is waiting to happen.</p>
-        </div>
-        <Link to="/tours" className="btn btn-dark">
-          Find a journey <ArrowRight />
-        </Link>
-      </div>
-      {notice && (
-        <div className="success-banner">
-          <Check />
-          {notice}
-        </div>
-      )}
+      <div className="dashboard-head"><div><div className="eyebrow">YOUR WANDERLY SPACE</div><h1>Hello, <em>{user?.name?.split(" ")[0]}.</em></h1><p>Your next story is waiting to happen.</p></div><Link to="/tours" className="btn btn-dark">Find a journey <ArrowRight /></Link></div>
+      {notice && <div className="success-banner"><Check />{notice}</div>}
       {error && <div className="error">{error}</div>}
-      <div className="dashboard-tabs">
-        <span className="active">My bookings</span>
-        <Link to="/plan">Plan a new trip</Link>
-      </div>
-      {bookings.length ? (
-        <div className="booking-list">
-          {bookings.map((b) => (
-            <article className="booking-item" key={b._id}>
-              <img src={b.package?.image || demoImages[0]} />
-              <div className="booking-item-main">
-                <span className="eyebrow">{b.bookingCode}</span>
-                <h3>{b.package?.title || "Travel package"}</h3>
-                <p>
-                  <CalendarDays size={14} />
-                  {new Date(b.travelDate).toLocaleDateString("en-IN")} ·{" "}
-                  {b.travelers} traveller(s)
-                </p>
-                <div className="status-row">
-                  <span className={"status " + b.bookingStatus}>
-                    {b.bookingStatus}
-                  </span>
-                  <span className={"status " + b.paymentStatus}>
-                    {b.paymentStatus} payment
-                  </span>
-                </div>
-              </div>
-              <div className="booking-item-price">
-                <b>{money(b.totalAmount)}</b>
-                <small>Estimated total</small>
-                {!["cancelled", "completed"].includes(b.bookingStatus) && (
-                  <button onClick={() => cancel(b._id)}>
-                    Request cancellation
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="empty dashboard-empty">
-          <Compass size={36} />
-          <h3>No journeys booked. Yet.</h3>
-          <p>Your next favourite memory could be one click away.</p>
-          <Link to="/tours" className="btn btn-dark">
-            Explore tours <ArrowRight />
-          </Link>
-        </div>
-      )}
+      <div className="dashboard-tabs"><span className="active">My bookings</span><Link to="/plan">Plan a new trip</Link></div>
+      {bookings.length ? <div className="booking-list">{bookings.map((b) => {
+        const remaining = Math.max(0, Number(b.balanceAmount ?? (Number(b.totalAmount || 0) - Number(b.paidAmount || 0))));
+        const suggested = b.paymentPlan === "full" ? remaining : (Number(b.paidAmount || 0) === 0 ? Number(b.depositAmount || Math.ceil(Number(b.totalAmount || 0) * 0.25)) : remaining);
+        const form = paymentForms[b._id] || {};
+        const history = payments.filter((p) => p.booking?._id === b._id || p.booking === b._id);
+        return <article className="booking-item" key={b._id}>
+          <img src={b.package?.image || demoImages[0]} alt={b.package?.title || "Travel package"} />
+          <div className="booking-item-main">
+            <span className="eyebrow">{b.bookingCode}</span><h3>{b.package?.title || "Travel package"}</h3>
+            <p><CalendarDays size={14} />{new Date(b.travelDate).toLocaleDateString("en-IN")} · {b.travelers} traveller(s)</p>
+            <div className="status-row"><span className={"status " + b.bookingStatus}>{b.bookingStatus}</span><span className={"status " + b.paymentStatus}>{b.paymentStatus} payment</span></div>
+            <div className="payment-breakdown"><p>Total: <b>{money(b.totalAmount)}</b></p><p>Paid: <b>{money(b.paidAmount)}</b></p><p>Balance: <b>{money(remaining)}</b></p><p>Plan: <b>{b.paymentPlan === "full" ? "Full payment" : "25% advance"}</b></p></div>
+            {remaining > 0 && !["cancelled", "completed"].includes(b.bookingStatus) && <form className="admin-form customer-payment-form" onSubmit={(e) => submitPayment(e, b, suggested)}>
+              <h4>{Number(b.paidAmount || 0) > 0 ? "Pay remaining balance" : "Submit payment"}</h4>
+              <p className="muted">Suggested amount: {money(suggested)}. Submit a UPI, bank transfer or cash payment for verification.</p>
+              <label>Amount (₹)<input type="number" min="1" max={remaining} step="0.01" required value={form.amount ?? ""} onChange={(e) => updatePaymentForm(b._id, "amount", e.target.value)} placeholder={String(suggested)} /></label>
+              <label>Payment method<select value={form.method || "upi"} onChange={(e) => updatePaymentForm(b._id, "method", e.target.value)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
+              <label>Transaction reference / receipt number<input required value={form.transactionReference || ""} onChange={(e) => updatePaymentForm(b._id, "transactionReference", e.target.value)} placeholder="UPI UTR or receipt reference" /></label>
+              <label>Proof URL (optional)<input type="url" value={form.proofUrl || ""} onChange={(e) => updatePaymentForm(b._id, "proofUrl", e.target.value)} placeholder="Optional link to payment proof" /></label>
+              <button className="btn btn-dark" disabled={busyPayment === b._id}>{busyPayment === b._id ? "Submitting…" : "Submit payment for verification"}</button>
+            </form>}
+            {history.length > 0 && <div className="payment-history"><b>Payment submissions</b>{history.map((p) => <p key={p._id}>{money(p.amount)} · {(p.method || "").replace("_", " ")} · <span className={"status " + p.status}>{p.status}</span>{p.transactionReference ? " · Ref: " + p.transactionReference : ""}</p>)}</div>}
+          </div>
+          <div className="booking-item-price"><b>{money(b.totalAmount)}</b><small>Estimated total</small>{!["cancelled", "completed"].includes(b.bookingStatus) && <button onClick={() => cancel(b._id)}>Request cancellation</button>}</div>
+        </article>;
+      })}</div> : <div className="empty dashboard-empty"><Compass size={36} /><h3>No journeys booked. Yet.</h3><p>Your next favourite memory could be one click away.</p><Link to="/tours" className="btn btn-dark">Explore tours <ArrowRight /></Link></div>}
     </main>
   );
 }
