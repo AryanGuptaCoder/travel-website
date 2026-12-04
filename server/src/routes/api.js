@@ -194,6 +194,27 @@ r.post("/wishlist/:id", protect, async (req, res) => {
   await req.user.save();
   res.json({ saved: !exists });
 });
+r.patch("/admin/change-password", protect, allow("admin"), async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword)
+      return res.status(400).json({ message: "Current and new passwords are required" });
+    if (typeof newPassword !== "string" || newPassword.length < 12)
+      return res.status(400).json({ message: "New password must be at least 12 characters" });
+    if (currentPassword === newPassword)
+      return res.status(400).json({ message: "New password must be different from the current password" });
+
+    const admin = await User.findById(req.user._id).select("+password");
+    if (!admin || !(await bcrypt.compare(currentPassword, admin.password)))
+      return res.status( currentPassword ? 401 : 400).json({ message: "Current password is incorrect" });
+
+    admin.password = await bcrypt.hash(newPassword, 12);
+    await admin.save();
+    return res.json({ message: "Admin password updated successfully" });
+  } catch (e) {
+    return res.status(500).json({ message: "Could not update admin password" });
+  }
+});
 r.get("/admin/overview", protect, allow("admin"), async (req, res) => {
   const [users, packages, bookings, inquiries, revenue] = await Promise.all([
     User.countDocuments(),
