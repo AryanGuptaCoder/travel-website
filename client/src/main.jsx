@@ -1336,6 +1336,7 @@ function Dashboard() {
         const suggested = b.paymentPlan === "full" ? remaining : (Number(b.paidAmount || 0) === 0 ? Number(b.depositAmount || Math.ceil(Number(b.totalAmount || 0) * 0.25)) : remaining);
         const form = paymentForms[b._id] || {};
         const history = payments.filter((p) => p.booking?._id === b._id || p.booking === b._id);
+        const hasPendingPayment = history.some((p) => p.status === "submitted");
         return <article className="booking-item" key={b._id}>
           <img src={b.package?.image || demoImages[0]} alt={b.package?.title || "Travel package"} />
           <div className="booking-item-main">
@@ -1343,7 +1344,7 @@ function Dashboard() {
             <p><CalendarDays size={14} />{new Date(b.travelDate).toLocaleDateString("en-IN")} · {b.travelers} traveller(s)</p>
             <div className="status-row"><span className={"status " + b.bookingStatus}>{b.bookingStatus}</span><span className={"status " + b.paymentStatus}>{b.paymentStatus} payment</span></div>
             <div className="payment-breakdown"><p>Total: <b>{money(b.totalAmount)}</b></p><p>Paid: <b>{money(b.paidAmount)}</b></p><p>Balance: <b>{money(remaining)}</b></p><p>Plan: <b>{b.paymentPlan === "full" ? "Full payment" : "25% advance"}</b></p></div>
-            {remaining > 0 && !["cancelled", "completed"].includes(b.bookingStatus) && <form className="admin-form customer-payment-form" onSubmit={(e) => submitPayment(e, b, suggested)}>
+            {remaining > 0 && !["cancelled", "completed"].includes(b.bookingStatus) && !hasPendingPayment && <form className="admin-form customer-payment-form" onSubmit={(e) => submitPayment(e, b, suggested)}>
               <h4>{Number(b.paidAmount || 0) > 0 ? "Pay remaining balance" : "Submit payment"}</h4>
               <p className="muted">Suggested amount: {money(suggested)}. Submit a UPI, bank transfer or cash payment for verification.</p>
               <label>Amount (₹)<input type="number" min="1" max={remaining} step="0.01" required value={form.amount ?? String(suggested)} onChange={(e) => updatePaymentForm(b._id, "amount", e.target.value)} /></label>
@@ -1352,6 +1353,7 @@ function Dashboard() {
               <label>Proof URL (optional)<input type="url" value={form.proofUrl || ""} onChange={(e) => updatePaymentForm(b._id, "proofUrl", e.target.value)} placeholder="Optional link to payment proof" /></label>
               <button className="btn btn-dark" disabled={busyPayment === b._id}>{busyPayment === b._id ? "Submitting…" : "Submit payment for verification"}</button>
             </form>}
+            {hasPendingPayment && <p className="muted">A payment is awaiting admin review. You can submit another payment after it has been verified or rejected.</p>}
             {history.length > 0 && <div className="payment-history"><b>Payment submissions</b>{history.map((p) => <p key={p._id}>{money(p.amount)} · {(p.method || "").replace("_", " ")} · <span className={"status " + p.status}>{p.status}</span>{p.transactionReference ? " · Ref: " + p.transactionReference : ""}</p>)}</div>}
           </div>
           <div className="booking-item-price"><b>{money(b.totalAmount)}</b><small>Estimated total</small>{!["cancelled", "completed"].includes(b.bookingStatus) && <button onClick={() => cancel(b._id)}>Request cancellation</button>}</div>
