@@ -32,7 +32,7 @@ app.use((err, req, res, next) => {
 const port = process.env.PORT || 5000;
 mongoose
   .connect(process.env.MONGO_URI)
-  .then(() => {
+  .then(async () => {
     console.log("MongoDB connected");
     const runBookingExpiry = async () => {
       try {
