@@ -42,6 +42,7 @@ import {
   ClipboardList,
   LogOut,
   Plus,
+  Pencil,
   Trash2,
   SlidersHorizontal,
 } from "lucide-react";
@@ -1339,6 +1340,7 @@ function Admin() {
     [passwordError, setPasswordError] = useState(""),
     [passwordSaving, setPasswordSaving] = useState(false),
     [showForm, setShowForm] = useState(false),
+    [editingPackageId, setEditingPackageId] = useState(null),
     [form, setForm] = useState({
       title: "",
       destination: "",
@@ -1373,15 +1375,57 @@ function Admin() {
   useEffect(() => {
     load();
   }, []);
-  const add = async (e) => {
+  const resetPackageForm = () => {
+    setEditingPackageId(null);
+    setForm({
+      title: "",
+      destination: "",
+      category: "Adventure",
+      duration: "4 Nights / 5 Days",
+      days: 5,
+      price: 19999,
+      image: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
+      shortDescription: "",
+      description: "",
+      featured: false,
+    });
+  };
+  const editPackage = (pkg) => {
+    setEditingPackageId(pkg._id);
+    setForm({
+      title: pkg.title || "",
+      destination: pkg.destination || "",
+      category: pkg.category || "Adventure",
+      duration: pkg.duration || "",
+      days: pkg.days || 5,
+      price: pkg.price ?? 0,
+      image: pkg.image || "",
+      shortDescription: pkg.shortDescription || "",
+      description: pkg.description || "",
+      featured: Boolean(pkg.featured),
+    });
+    setShowForm(true);
+    setError("");
+  };
+  const savePackage = async (e) => {
     e.preventDefault();
+    setError("");
     try {
-      await request("/admin/packages", {
-        method: "POST",
-        body: JSON.stringify(form),
-      });
+      const payload = { ...form, price: Number(form.price), days: Number(form.days) };
+      if (editingPackageId) {
+        await request("/admin/packages/" + editingPackageId, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await request("/admin/packages", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
       setShowForm(false);
-      load();
+      resetPackageForm();
+      await load();
     } catch (e) {
       setError(e.message);
     }
@@ -1501,13 +1545,17 @@ function Admin() {
               <h2>Manage tour packages</h2>
               <button
                 className="btn btn-dark"
-                onClick={() => setShowForm(!showForm)}
+                onClick={() => {
+                  if (showForm) { setShowForm(false); resetPackageForm(); }
+                  else { resetPackageForm(); setShowForm(true); }
+                }}
               >
                 <Plus /> Add package
               </button>
             </div>
             {showForm && (
-              <form className="admin-form" onSubmit={add}>
+              <form className="admin-form" onSubmit={savePackage}>
+                <h3>{editingPackageId ? "Edit tour package" : "Add a new tour package"}</h3>
                 {[
                   "title",
                   "destination",
@@ -1559,7 +1607,10 @@ function Admin() {
                   />{" "}
                   Featured on homepage
                 </label>
-                <button className="btn btn-dark">Save package</button>
+                <div className="row-actions">
+                  <button className="btn btn-dark" type="submit">{editingPackageId ? "Save changes" : "Save package"}</button>
+                  <button className="btn btn-light" type="button" onClick={() => { setShowForm(false); resetPackageForm(); }}>Cancel</button>
+                </div>
               </form>
             )}
             <div className="table-wrap">
@@ -1581,12 +1632,14 @@ function Admin() {
                       <td>{money(p.price)}</td>
                       <td>{p.active ? "Published" : "Hidden"}</td>
                       <td>
-                        <button
-                          className="icon-button"
-                          onClick={() => del(p._id)}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        <div className="row-actions">
+                          <button type="button" className="icon-button" title="Edit package" aria-label={`Edit ${p.title}`} onClick={() => editPackage(p)}>
+                            <Pencil size={16} />
+                          </button>
+                          <button type="button" className="icon-button" title="Unpublish package" aria-label={`Unpublish ${p.title}`} onClick={() => del(p._id)}>
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
