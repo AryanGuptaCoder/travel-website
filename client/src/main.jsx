@@ -1349,6 +1349,10 @@ function Admin() {
       days: 5,
       price: 19999,
       availableSeats: 20,
+      maxGroupSize: 12,
+      difficulty: "Easy",
+      hotelCategory: "4 Star",
+      bestSeason: "",
       image:
         "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
       shortDescription: "",
@@ -1402,6 +1406,10 @@ function Admin() {
       days: pkg.days || 5,
       price: pkg.price ?? 0,
       availableSeats: pkg.availableSeats ?? 20,
+      maxGroupSize: pkg.maxGroupSize ?? 12,
+      difficulty: pkg.difficulty || "Easy",
+      hotelCategory: pkg.hotelCategory || "4 Star",
+      bestSeason: pkg.bestSeason || "",
       image: pkg.image || "",
       shortDescription: pkg.shortDescription || "",
       description: pkg.description || "",
@@ -1414,7 +1422,7 @@ function Admin() {
     e.preventDefault();
     setError("");
     try {
-      const payload = { ...form, price: Number(form.price), days: Number(form.days), availableSeats: Number(form.availableSeats) };
+      const payload = { ...form, price: Number(form.price), days: Number(form.days), availableSeats: Number(form.availableSeats), maxGroupSize: Number(form.maxGroupSize) };
       if (editingPackageId) {
         await request("/admin/packages/" + editingPackageId, {
           method: "PUT",
@@ -1565,6 +1573,8 @@ function Admin() {
                   "duration",
                   "price",
                   "availableSeats",
+                  "maxGroupSize",
+                  "bestSeason",
                   "image",
                   "shortDescription",
                   "description",
@@ -1573,9 +1583,9 @@ function Admin() {
                     {k.replace(/[A-Z]/g, " $&")}
                     <input
                       required
-                      type={k === "price" || k === "availableSeats" ? "number" : "text"}
-                      min={k === "availableSeats" ? 0 : undefined}
-                      step={k === "availableSeats" ? 1 : undefined}
+                      type={["price", "availableSeats", "maxGroupSize"].includes(k) ? "number" : "text"}
+                      min={["availableSeats", "maxGroupSize"].includes(k) ? 1 : undefined}
+                      step={["availableSeats", "maxGroupSize"].includes(k) ? 1 : undefined}
                       value={form[k]}
                       onChange={(e) =>
                         setForm({ ...form, [k]: e.target.value })
@@ -1583,6 +1593,18 @@ function Admin() {
                     />
                   </label>
                 ))}
+                <label>
+                  Difficulty
+                  <select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
+                    {["Easy", "Moderate", "Challenging"].map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                </label>
+                <label>
+                  Stay Category
+                  <select value={form.hotelCategory} onChange={(e) => setForm({ ...form, hotelCategory: e.target.value })}>
+                    {["3 Star", "4 Star", "5 Star", "Luxury"].map((x) => <option key={x} value={x}>{x}</option>)}
+                  </select>
+                </label>
                 <label>
                   Category
                   <select
