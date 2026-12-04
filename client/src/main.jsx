@@ -597,6 +597,11 @@ function TourDetail() {
               <b>{tour.bestSeason || "Year round"}</b>
               <small>Best season</small>
             </div>
+            <div>
+              <Users />
+              <b>{Number(tour.availableSeats ?? 0) > 0 ? tour.availableSeats + " seats left" : "Sold Out"}</b>
+              <small>Available seats</small>
+            </div>
           </div>
           <section className="detail-section">
             <div className="eyebrow">THE EXPERIENCE</div>
@@ -666,9 +671,13 @@ function TourDetail() {
           <p>
             Taxes and final availability will be confirmed by our travel team.
           </p>
-          <Link to={`/book/${tour._id}`} className="btn btn-dark full">
-            Book this journey <ArrowRight size={16} />
-          </Link>
+          {Number(tour.availableSeats ?? 0) > 0 ? (
+            <Link to={`/book/${tour._id}`} className="btn btn-dark full">
+              Book this journey <ArrowRight size={16} />
+            </Link>
+          ) : (
+            <p className="error" role="status">This journey is sold out. Please check back later.</p>
+          )}
           <Link to="/plan" className="custom-link">
             Want to customise? Request a quote
           </Link>
@@ -1355,6 +1364,9 @@ function Admin() {
       difficulty: "Easy",
       hotelCategory: "4 Star",
       bestSeason: "",
+      itinerary: [],
+      inclusions: [],
+      exclusions: [],
       image:
         "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
       shortDescription: "",
@@ -1396,6 +1408,9 @@ function Admin() {
       difficulty: "Easy",
       hotelCategory: "4 Star",
       bestSeason: "",
+      itinerary: [],
+      inclusions: [],
+      exclusions: [],
       image: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
       shortDescription: "",
       description: "",
@@ -1416,6 +1431,9 @@ function Admin() {
       difficulty: pkg.difficulty || "Easy",
       hotelCategory: pkg.hotelCategory || "4 Star",
       bestSeason: pkg.bestSeason || "",
+      itinerary: (pkg.itinerary || []).map((day) => ({ ...day, meals: day.meals || [] })),
+      inclusions: pkg.inclusions || [],
+      exclusions: pkg.exclusions || [],
       image: pkg.image || "",
       shortDescription: pkg.shortDescription || "",
       description: pkg.description || "",
@@ -1455,6 +1473,12 @@ function Admin() {
       setError(e.message);
     }
   };
+  const updateItinerary = (index, field, value) => setForm((current) => ({ ...current, itinerary: current.itinerary.map((day, i) => i === index ? { ...day, [field]: value } : day) }));
+  const addItineraryDay = () => setForm((current) => ({ ...current, itinerary: [...current.itinerary, { day: current.itinerary.length + 1, title: "", description: "", meals: [] }] }));
+  const removeItineraryDay = (index) => setForm((current) => ({ ...current, itinerary: current.itinerary.filter((_, i) => i !== index).map((day, i) => ({ ...day, day: i + 1 })) }));
+  const updatePackageList = (field, index, value) => setForm((current) => ({ ...current, [field]: current[field].map((item, i) => i === index ? value : item) }));
+  const addPackageListItem = (field) => setForm((current) => ({ ...current, [field]: [...current[field], ""] }));
+  const removePackageListItem = (field, index) => setForm((current) => ({ ...current, [field]: current[field].filter((_, i) => i !== index) }));
   const changeAdminPassword = async (e) => {
     e.preventDefault();
     setPasswordMessage("");
@@ -1609,6 +1633,28 @@ function Admin() {
                     />
                   </label>
                 ))}
+                <section className="admin-form-section">
+                  <div className="panel-head"><h3>Itinerary</h3><button type="button" className="btn btn-dark" onClick={addItineraryDay}><Plus size={15} /> Add day</button></div>
+                  {form.itinerary.map((day, index) => (
+                    <div className="admin-panel" key={index}>
+                      <div className="panel-head"><b>Day {index + 1}</b><button type="button" className="icon-button" aria-label={"Remove day " + (index + 1)} onClick={() => removeItineraryDay(index)}><Trash2 size={16} /></button></div>
+                      <label>Day title<input value={day.title || ""} onChange={(e) => updateItinerary(index, "title", e.target.value)} placeholder="e.g. Arrival and local sightseeing" /></label>
+                      <label>Description<textarea rows={3} value={day.description || ""} onChange={(e) => updateItinerary(index, "description", e.target.value)} placeholder="Describe the day's activities" /></label>
+                      <label>Meals (comma separated)<input value={(day.meals || []).join(", ")} onChange={(e) => updateItinerary(index, "meals", e.target.value.split(",").map((meal) => meal.trim()).filter(Boolean))} placeholder="Breakfast, Lunch, Dinner" /></label>
+                    </div>
+                  ))}
+                  {!form.itinerary.length && <p>No itinerary days added yet.</p>}
+                </section>
+                <section className="admin-form-section">
+                  <h3>What's Included</h3>
+                  {form.inclusions.map((item, index) => <div className="row" key={index}><input aria-label={"Included item " + (index + 1)} value={item} onChange={(e) => updatePackageList("inclusions", index, e.target.value)} placeholder="e.g. Hotel accommodation" /><button type="button" className="icon-button" aria-label="Remove included item" onClick={() => removePackageListItem("inclusions", index)}><Trash2 size={16} /></button></div>)}
+                  <button type="button" className="btn btn-dark" onClick={() => addPackageListItem("inclusions")}><Plus size={15} /> Add included item</button>
+                </section>
+                <section className="admin-form-section">
+                  <h3>What's Not Included</h3>
+                  {form.exclusions.map((item, index) => <div className="row" key={index}><input aria-label={"Not included item " + (index + 1)} value={item} onChange={(e) => updatePackageList("exclusions", index, e.target.value)} placeholder="e.g. Personal expenses" /><button type="button" className="icon-button" aria-label="Remove not included item" onClick={() => removePackageListItem("exclusions", index)}><Trash2 size={16} /></button></div>)}
+                  <button type="button" className="btn btn-dark" onClick={() => addPackageListItem("exclusions")}><Plus size={15} /> Add not included item</button>
+                </section>
                 <label>
                   Difficulty
                   <select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
