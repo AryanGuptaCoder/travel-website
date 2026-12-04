@@ -49,39 +49,6 @@ r.post("/auth/login", async (req, res) => {
   res.json({ token: tokenFor(user), user: safe(user) });
 });
 r.get("/auth/me", protect, (req, res) => res.json({ user: safe(req.user) }));
-r.post("/admin/change-password", protect, allow("admin"), async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword)
-      return res
-        .status(400)
-        .json({ message: "Current and new passwords are required" });
-    if (typeof newPassword !== "string" || newPassword.length < 12)
-      return res
-        .status(400)
-        .json({ message: "New password must be at least 12 characters" });
-    if (newPassword.length > 128)
-      return res.status(400).json({ message: "New password is too long" });
-    const user = await User.findById(req.user._id).select("+password");
-    if (!user || !(await bcrypt.compare(currentPassword, user.password)))
-      return res.status(400).json({ message: "Current password is incorrect" });
-    if (await bcrypt.compare(newPassword, user.password))
-      return res
-        .status(400)
-        .json({
-          message: "Choose a password different from your current password",
-        });
-    user.password = await bcrypt.hash(newPassword, 12);
-    await user.save();
-    res.json({
-      message: "Administrator password changed successfully",
-      token: tokenFor(user),
-    });
-  } catch (e) {
-    console.error("Admin password update failed:", e);
-    res.status(500).json({ message: "Could not update password" });
-  }
-});
 r.get("/packages", async (req, res) => {
   const { q, category, sort, min, max } = req.query;
   const filter = { active: true };
