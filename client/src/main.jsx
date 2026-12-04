@@ -1346,7 +1346,7 @@ function Dashboard() {
             {remaining > 0 && !["cancelled", "completed"].includes(b.bookingStatus) && <form className="admin-form customer-payment-form" onSubmit={(e) => submitPayment(e, b, suggested)}>
               <h4>{Number(b.paidAmount || 0) > 0 ? "Pay remaining balance" : "Submit payment"}</h4>
               <p className="muted">Suggested amount: {money(suggested)}. Submit a UPI, bank transfer or cash payment for verification.</p>
-              <label>Amount (₹)<input type="number" min="1" max={remaining} step="0.01" required value={form.amount ?? ""} onChange={(e) => updatePaymentForm(b._id, "amount", e.target.value)} placeholder={String(suggested)} /></label>
+              <label>Amount (₹)<input type="number" min="1" max={remaining} step="0.01" required value={form.amount ?? String(suggested)} onChange={(e) => updatePaymentForm(b._id, "amount", e.target.value)} /></label>
               <label>Payment method<select value={form.method || "upi"} onChange={(e) => updatePaymentForm(b._id, "method", e.target.value)}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option></select></label>
               <label>Transaction reference / receipt number<input required value={form.transactionReference || ""} onChange={(e) => updatePaymentForm(b._id, "transactionReference", e.target.value)} placeholder="UPI UTR or receipt reference" /></label>
               <label>Proof URL (optional)<input type="url" value={form.proofUrl || ""} onChange={(e) => updatePaymentForm(b._id, "proofUrl", e.target.value)} placeholder="Optional link to payment proof" /></label>
