@@ -54,33 +54,9 @@ r.get("/auth/me", protect, (req, res) => res.json({ user: safe(req.user) }));
 r.get("/packages", async (req, res) => {
   const { q, category, sort, min, max, minDays, maxDays, departureCity, travelMonth, hotelCategory, withFlights, groupType } = req.query;
   const filter = { active: true };
-  const escapeRegex = (value) => String(value).replace(/[.*+?^\${}()|[\]\\]/g, "\\  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\r.get("/packages", async (req, res) => {");
-  const { q, category, sort, min, max } = req.query;
-  const filter = { active: true };
-  if (q)
-    filter.$or = [
-      { title: new RegExp(q, "i") },
-      { destination: new RegExp(q, "i") },
-      { category: new RegExp(q, "i") },
-    ];
-  if (category && category !== "All") filter.category = category;
-  if (min || max)
-    filter.price = {
-      $gte: Number(min) || 0,
-      ...(max ? { $lte: Number(max) } : {}),
-    };
-  const order =
-    sort === "price-asc"
-      ? { price: 1 }
-      : sort === "price-desc"
-        ? { price: -1 }
-        : sort === "rating"
-          ? { rating: -1 }
-          : { featured: -1, createdAt: -1 };
-  res.json(await Package.find(filter).sort(order));
-});");
+  const safePattern = (value) => String(value).split("").map((char) => "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char).join("");
   if (q) {
-    const search = new RegExp(escapeRegex(q.trim()), "i");
+    const search = new RegExp(safePattern(q.trim()), "i");
     filter.$or = [{ title: search }, { destination: search }, { category: search }, { departureCity: search }];
   }
   if (category && category !== "All") filter.category = category;
@@ -94,7 +70,7 @@ r.get("/packages", async (req, res) => {
     if (minDays) filter.days.$gte = Math.max(1, Number(minDays) || 1);
     if (maxDays) filter.days.$lte = Math.max(1, Number(maxDays) || 1);
   }
-  if (departureCity) filter.departureCity = new RegExp(escapeRegex(departureCity.trim()), "i");
+  if (departureCity) filter.departureCity = new RegExp(safePattern(departureCity.trim()), "i");
   if (travelMonth) filter.availableMonths = travelMonth;
   if (hotelCategory && hotelCategory !== "All") filter.hotelCategory = hotelCategory;
   if (withFlights === "true") filter.withFlights = true;
