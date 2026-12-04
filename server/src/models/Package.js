@@ -24,8 +24,6 @@ const packageSchema = new mongoose.Schema(
       { day: Number, title: String, description: String, meals: [String] },
     ],
     hotelCategory: { type: String, default: "4 Star" },
-    withFlights: { type: Boolean, default: false },
-    groupType: { type: String, enum: ["Private", "Group"], default: "Private" },
     groupType: { type: String, default: "Private" },
     withFlights: { type: Boolean, default: false },
     maxGroupSize: { type: Number, default: 12 },
