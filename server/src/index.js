@@ -6,6 +6,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 import api from "./routes/api.js";
+import { expireUnpaidAdvanceBookings } from "./services/bookingExpiry.js";
 const app = express();
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin: process.env.CLIENT_URL?.split(",") || true }));
@@ -33,6 +34,18 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
     console.log("MongoDB connected");
+    const runBookingExpiry = async () => {
+      try {
+        const count = await expireUnpaidAdvanceBookings();
+        if (count > 0) console.log(`Expired ${count} unpaid advance booking(s) and restored their seats`);
+      } catch (error) {
+        console.error("Unpaid booking expiry job failed:", error.message);
+      }
+    };
+    // Run once at startup and then every minute. The database update is
+    // conditional and transactional, so repeated runs are safe.
+    await runBookingExpiry();
+    setInterval(runBookingExpiry, 60 * 1000);
     app.listen(port, () => console.log(`API running on ${port}`));
   })
   .catch((e) => {
