@@ -431,7 +431,7 @@ r.patch("/admin/payments/:id", protect, allow("admin"), async (req, res) => {
         booking.paymentStatus = booking.balanceAmount === 0 ? "paid" : "partially_paid";
         payment.verifiedBy = req.user._id;
         payment.verifiedAt = new Date();
-        if (booking.paymentPlan === "advance" && booking.paidAmount >= booking.depositAmount)
+        if ((booking.paymentPlan === "full" && booking.paidAmount >= booking.totalAmount) || (booking.paymentPlan === "advance" && booking.paidAmount >= booking.depositAmount))
           booking.bookingStatus = "confirmed";
         await booking.save({ session });
       }
