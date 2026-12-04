@@ -52,6 +52,9 @@ r.post("/auth/login", async (req, res) => {
 });
 r.get("/auth/me", protect, (req, res) => res.json({ user: safe(req.user) }));
 r.get("/packages", async (req, res) => {
+  const { q, category, sort, min, max, minDays, maxDays, departureCity, travelMonth, hotelCategory, withFlights, groupType } = req.query;
+  const filter = { active: true };
+  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\r.get("/packages", async (req, res) => {
   const { q, category, sort, min, max } = req.query;
   const filter = { active: true };
   if (q)
@@ -74,6 +77,35 @@ r.get("/packages", async (req, res) => {
         : sort === "rating"
           ? { rating: -1 }
           : { featured: -1, createdAt: -1 };
+  res.json(await Package.find(filter).sort(order));
+});");
+  if (q) {
+    const search = new RegExp(escapeRegex(q.trim()), "i");
+    filter.$or = [{ title: search }, { destination: search }, { category: search }, { departureCity: search }];
+  }
+  if (category && category !== "All") filter.category = category;
+  if (min !== undefined || max !== undefined) {
+    filter.price = {};
+    if (min !== undefined && min !== "") filter.price.$gte = Math.max(0, Number(min) || 0);
+    if (max !== undefined && max !== "") filter.price.$lte = Math.max(0, Number(max) || 0);
+  }
+  if (minDays || maxDays) {
+    filter.days = {};
+    if (minDays) filter.days.$gte = Math.max(1, Number(minDays) || 1);
+    if (maxDays) filter.days.$lte = Math.max(1, Number(maxDays) || 1);
+  }
+  if (departureCity) filter.departureCity = new RegExp(escapeRegex(departureCity.trim()), "i");
+  if (travelMonth) filter.availableMonths = travelMonth;
+  if (hotelCategory && hotelCategory !== "All") filter.hotelCategory = hotelCategory;
+  if (withFlights === "true") filter.withFlights = true;
+  if (withFlights === "false") filter.withFlights = false;
+  if (groupType && groupType !== "All") filter.groupType = groupType;
+  const order =
+    sort === "price-asc" ? { price: 1 } :
+    sort === "price-desc" ? { price: -1 } :
+    sort === "rating" ? { rating: -1 } :
+    sort === "duration" ? { days: 1 } :
+    { featured: -1, createdAt: -1 };
   res.json(await Package.find(filter).sort(order));
 });
 r.get("/packages/:id", async (req, res) => {
