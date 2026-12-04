@@ -1334,6 +1334,10 @@ function Admin() {
     [inquiries, setInquiries] = useState([]),
     [users, setUsers] = useState([]),
     [error, setError] = useState(""),
+    [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" }),
+    [passwordMessage, setPasswordMessage] = useState(""),
+    [passwordError, setPasswordError] = useState(""),
+    [passwordSaving, setPasswordSaving] = useState(false),
     [showForm, setShowForm] = useState(false),
     [form, setForm] = useState({
       title: "",
