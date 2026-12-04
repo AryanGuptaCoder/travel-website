@@ -460,17 +460,33 @@ function Tours() {
       new URLSearchParams(window.location.search).get("category") || "All",
     ),
     [sort, setSort] = useState("recommended"),
-    [max, setMax] = useState("");
+    [max, setMax] = useState(""),
+    [min, setMin] = useState(""),
+    [minDays, setMinDays] = useState(""),
+    [maxDays, setMaxDays] = useState(""),
+    [departureCity, setDepartureCity] = useState(""),
+    [travelMonth, setTravelMonth] = useState(""),
+    [hotelCategory, setHotelCategory] = useState("All"),
+    [withFlights, setWithFlights] = useState("All"),
+    [groupType, setGroupType] = useState("All");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     setLoading(true);
     const p = new URLSearchParams({ q, category, sort });
+    if (min) p.set("min", min);
     if (max) p.set("max", max);
+    if (minDays) p.set("minDays", minDays);
+    if (maxDays) p.set("maxDays", maxDays);
+    if (departureCity) p.set("departureCity", departureCity);
+    if (travelMonth) p.set("travelMonth", travelMonth);
+    if (hotelCategory !== "All") p.set("hotelCategory", hotelCategory);
+    if (withFlights !== "All") p.set("withFlights", withFlights === "With flights" ? "true" : "false");
+    if (groupType !== "All") p.set("groupType", groupType);
     request("/packages?" + p)
       .then(setItems)
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
-  }, [q, category, sort, max]);
+  }, [q, category, sort, min, max, minDays, maxDays, departureCity, travelMonth, hotelCategory, withFlights, groupType]);
   return (
     <main className="page wrap">
       <div className="page-intro">
@@ -511,12 +527,22 @@ function Tours() {
           <option value="price-asc">Price: low to high</option>
           <option value="price-desc">Price: high to low</option>
           <option value="rating">Top rated</option>
+          <option value="duration">Shortest duration</option>
         </select>
-        <select value={max} onChange={(e) => setMax(e.target.value)}>
-          <option value="">Any budget</option>
-          <option value="20000">Under ₹20,000</option>
-          <option value="30000">Under ₹30,000</option>
-          <option value="50000">Under ₹50,000</option>
+        <input aria-label="Minimum budget" type="number" min="0" placeholder="Min budget ₹" value={min} onChange={(e) => setMin(e.target.value)} />
+        <input aria-label="Maximum budget" type="number" min="0" placeholder="Max budget ₹" value={max} onChange={(e) => setMax(e.target.value)} />
+        <input aria-label="Minimum duration in days" type="number" min="1" placeholder="Min days" value={minDays} onChange={(e) => setMinDays(e.target.value)} />
+        <input aria-label="Maximum duration in days" type="number" min="1" placeholder="Max days" value={maxDays} onChange={(e) => setMaxDays(e.target.value)} />
+        <input aria-label="Departure city" placeholder="Departure city" value={departureCity} onChange={(e) => setDepartureCity(e.target.value)} />
+        <input aria-label="Travel month" type="month" value={travelMonth} onChange={(e) => setTravelMonth(e.target.value)} />
+        <select aria-label="Hotel category" value={hotelCategory} onChange={(e) => setHotelCategory(e.target.value)}>
+          {["All", "3 Star", "4 Star", "5 Star", "Luxury"].map((x) => <option key={x}>{x}</option>)}
+        </select>
+        <select aria-label="Flight inclusion" value={withFlights} onChange={(e) => setWithFlights(e.target.value)}>
+          {["All", "With flights", "Land only"].map((x) => <option key={x}>{x}</option>)}
+        </select>
+        <select aria-label="Group type" value={groupType} onChange={(e) => setGroupType(e.target.value)}>
+          {["All", "Private", "Group"].map((x) => <option key={x}>{x}</option>)}
         </select>
       </div>
       <div className="results-line">
@@ -1389,6 +1415,10 @@ function Admin() {
       maxGroupSize: 12,
       difficulty: "Easy",
       hotelCategory: "4 Star",
+      departureCity: "",
+      availableMonths: [],
+      withFlights: false,
+      groupType: "Private",
       bestSeason: "",
       itinerary: [],
       inclusions: [],
@@ -1435,6 +1465,10 @@ function Admin() {
       maxGroupSize: 12,
       difficulty: "Easy",
       hotelCategory: "4 Star",
+      departureCity: "",
+      availableMonths: [],
+      withFlights: false,
+      groupType: "Private",
       bestSeason: "",
       itinerary: [],
       inclusions: [],
@@ -1458,6 +1492,10 @@ function Admin() {
       maxGroupSize: pkg.maxGroupSize ?? 12,
       difficulty: pkg.difficulty || "Easy",
       hotelCategory: pkg.hotelCategory || "4 Star",
+      departureCity: pkg.departureCity || "",
+      availableMonths: pkg.availableMonths || [],
+      withFlights: Boolean(pkg.withFlights),
+      groupType: pkg.groupType || "Private",
       bestSeason: pkg.bestSeason || "",
       itinerary: (pkg.itinerary || []).map((day) => ({ ...day, meals: day.meals || [] })),
       inclusions: pkg.inclusions || [],
@@ -1692,6 +1730,20 @@ function Admin() {
                   {form.exclusions.map((item, index) => <div className="row" key={index}><input aria-label={"Not included item " + (index + 1)} value={item} onChange={(e) => updatePackageList("exclusions", index, e.target.value)} placeholder="e.g. Personal expenses" /><button type="button" className="icon-button" aria-label="Remove not included item" onClick={() => removePackageListItem("exclusions", index)}><Trash2 size={16} /></button></div>)}
                   <button type="button" className="btn btn-dark" onClick={() => addPackageListItem("exclusions")}><Plus size={15} /> Add not included item</button>
                 </section>
+                <label>Departure city
+                  <input value={form.departureCity} onChange={(e) => setForm({ ...form, departureCity: e.target.value })} placeholder="e.g. Delhi" />
+                </label>
+                <label>Available travel months
+                  <input value={(form.availableMonths || []).join(", ")} onChange={(e) => setForm({ ...form, availableMonths: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} placeholder="e.g. 2027-01, 2027-02" />
+                </label>
+                <label className="check-label">
+                  <input type="checkbox" checked={Boolean(form.withFlights)} onChange={(e) => setForm({ ...form, withFlights: e.target.checked })} /> Includes flights
+                </label>
+                <label>Group type
+                  <select value={form.groupType} onChange={(e) => setForm({ ...form, groupType: e.target.value })}>
+                    {["Private", "Group"].map((x) => <option key={x}>{x}</option>)}
+                  </select>
+                </label>
                 <label>
                   Difficulty
                   <select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}>
