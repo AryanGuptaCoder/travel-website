@@ -45,6 +45,8 @@ import {
   Pencil,
   Trash2,
   SlidersHorizontal,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import "./style.css";
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -1482,10 +1484,20 @@ function Admin() {
       setPasswordSaving(false);
     }
   };
-  const del = async (id) => {
-    if (confirm("Unpublish this package?")) {
-      await request("/admin/packages/" + id, { method: "DELETE" });
-      load();
+  const togglePackageStatus = async (pkg) => {
+    const action = pkg.active ? "unpublish" : "publish";
+    const message = pkg.active
+      ? "Unpublish this package? Customers will no longer see it, but its data and booking history will be kept."
+      : "Publish this package again? It will become visible to customers.";
+    if (!confirm(message)) return;
+    try {
+      await request("/admin/packages/" + pkg._id, {
+        method: "PUT",
+        body: JSON.stringify({ active: !pkg.active }),
+      });
+      await load();
+    } catch (e) {
+      setError(e.message);
     }
   };
   return (
@@ -1669,8 +1681,14 @@ function Admin() {
                           <button type="button" className="icon-button" title="Edit package" aria-label={`Edit ${p.title}`} onClick={() => editPackage(p)}>
                             <Pencil size={16} />
                           </button>
-                          <button type="button" className="icon-button" title="Unpublish package" aria-label={`Unpublish ${p.title}`} onClick={() => del(p._id)}>
-                            <Trash2 size={16} />
+                          <button
+                            type="button"
+                            className="icon-button"
+                            title={p.active ? "Unpublish package" : "Publish package"}
+                            aria-label={`${p.active ? "Unpublish" : "Publish"} ${p.title}`}
+                            onClick={() => togglePackageStatus(p)}
+                          >
+                            {p.active ? <EyeOff size={16} /> : <Eye size={16} />}
                           </button>
                         </div>
                       </td>
