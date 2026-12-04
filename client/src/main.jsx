@@ -830,6 +830,7 @@ function Booking() {
       travelers: 2,
       contactPhone: "",
       specialRequests: "",
+      paymentPlan: "advance",
     }),
     [names, setNames] = useState(["", ""]),
     [error, setError] = useState(""),
@@ -859,6 +860,7 @@ function Booking() {
           packageId: id,
           ...form,
           travelers: Number(form.travelers),
+          paymentPlan: form.paymentPlan,
           travelerDetails: names.map((name) => ({ name })),
         }),
       });
@@ -965,13 +967,41 @@ function Booking() {
               />
             </label>
           </section>
+          <section>
+            <h2>04 · Choose your payment plan</h2>
+            <label className="check-label">
+              <input
+                type="radio"
+                name="paymentPlan"
+                value="advance"
+                checked={form.paymentPlan === "advance"}
+                onChange={() => setForm({ ...form, paymentPlan: "advance" })}
+              />
+              25% advance now, remaining 75% before departure
+            </label>
+            <label className="check-label">
+              <input
+                type="radio"
+                name="paymentPlan"
+                value="full"
+                checked={form.paymentPlan === "full"}
+                onChange={() => setForm({ ...form, paymentPlan: "full" })}
+              />
+              Full payment (100%)
+            </label>
+            <p className="muted">
+              The 25% advance is due within 24 hours of booking. The remaining
+              balance is due before departure. A booking is not marked paid
+              until the travel team verifies the payment.
+            </p>
+          </section>
           {error && <div className="error">{error}</div>}
           <button className="btn btn-dark" disabled={busy}>
             {busy ? "Submitting…" : "Request booking"} <ArrowRight />
           </button>
           <small className="muted">
-            This creates a booking request. Payment is not collected online in
-            this starter build.
+            This submits a booking request only. Payment instructions and
+            verification will be handled separately.
           </small>
         </form>
         <aside className="booking-card">
@@ -992,9 +1022,19 @@ function Booking() {
             <span>Estimated total</span>
             <b>{money(tour.price * Number(form.travelers))}</b>
           </div>
+          <div className="summary-row">
+            <span>{form.paymentPlan === "full" ? "Full payment due" : "25% advance due"}</span>
+            <b>{money(form.paymentPlan === "full" ? tour.price * Number(form.travelers) : Math.ceil(tour.price * Number(form.travelers) * 0.25))}</b>
+          </div>
+          {form.paymentPlan === "advance" && (
+            <div className="summary-row">
+              <span>Remaining before departure</span>
+              <b>{money(tour.price * Number(form.travelers) - Math.ceil(tour.price * Number(form.travelers) * 0.25))}</b>
+            </div>
+          )}
           <p className="muted">
-            25% deposit is shown in your booking after submission. Our team will
-            confirm availability and payment instructions.
+            Payment is not collected on this screen. Your payment record will
+            remain pending until verified by the travel team.
           </p>
         </aside>
       </div>
