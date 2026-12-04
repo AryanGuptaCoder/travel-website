@@ -172,7 +172,7 @@ r.post("/bookings", protect, async (req, res) => {
         paymentPlan,
         paidAmount: 0,
         balanceAmount: total,
-        advanceDueAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        advanceDueAt: paymentPlan === "advance" ? new Date(Date.now() + 24 * 60 * 60 * 1000) : undefined,
       });
       await booking.save({ session });
     });
@@ -205,13 +205,22 @@ r.post("/payments/manual/:bookingId", protect, async (req, res) => {
     if (!booking) return res.status(404).json({ message: "Booking not found" });
     if (["cancelled", "completed"].includes(booking.bookingStatus))
       return res.status(400).json({ message: "This booking cannot accept payments" });
-    const pending = await Payment.aggregate([
-      { $match: { booking: booking._id, status: "submitted" } },
-      { $group: { _id: null, amount: { $sum: "$amount" } } },
-    ]);
-    const pendingAmount = pending[0]?.amount || 0;
-    if (value + booking.paidAmount + pendingAmount > booking.totalAmount)
+    const pendingPayments = await Payment.find({
+      booking: booking._id,
+      status: "submitted",
+    }).select("_id");
+    if (pendingPayments.length)
+      return res.status(409).json({ message: "A payment is already awaiting admin review. Wait for it to be reviewed before submitting another payment." });
+
+    const outstanding = Math.max(0, booking.totalAmount - booking.paidAmount);
+    if (value > outstanding)
       return res.status(400).json({ message: "Payment exceeds the outstanding booking balance" });
+
+    if (booking.paidAmount === 0 && booking.paymentPlan === "advance" && value !== booking.depositAmount)
+      return res.status(400).json({ message: "The first advance payment must equal the required 25% deposit" });
+
+    if (booking.paidAmount === 0 && booking.paymentPlan === "full" && value !== booking.totalAmount)
+      return res.status(400).json({ message: "The full-payment plan requires payment of the complete booking amount" });
 
     const payment = await Payment.create({
       booking: booking._id,
