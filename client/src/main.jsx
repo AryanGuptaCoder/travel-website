@@ -1366,6 +1366,7 @@ function Admin() {
     [stats, setStats] = useState(null),
     [packages, setPackages] = useState([]),
     [bookings, setBookings] = useState([]),
+    [payments, setPayments] = useState([]),
     [inquiries, setInquiries] = useState([]),
     [users, setUsers] = useState([]),
     [error, setError] = useState(""),
@@ -1400,16 +1401,18 @@ function Admin() {
     try {
       const s = await request("/admin/overview");
       setStats(s);
-      const [p, b, i, u] = await Promise.all([
+      const [p, b, i, u, pay] = await Promise.all([
         request("/admin/packages"),
         request("/admin/bookings"),
         request("/admin/inquiries"),
         request("/admin/users"),
+        request("/admin/payments"),
       ]);
       setPackages(p);
       setBookings(b);
       setInquiries(i);
       setUsers(u);
+      setPayments(pay);
     } catch (e) {
       setError(e.message);
     }
@@ -1496,6 +1499,14 @@ function Admin() {
       setError(e.message);
     }
   };
+  const reviewPayment = async (id, decision) => {
+    const adminNote = window.prompt(decision === "verify" ? "Optional verification note:" : "Reason for rejecting this payment (recommended):", "");
+    if (adminNote === null) return;
+    try {
+      await request("/admin/payments/" + id, { method: "PATCH", body: JSON.stringify({ decision, adminNote }) });
+      await load();
+    } catch (e) { setError(e.message); }
+  };
   const updateItinerary = (index, field, value) => setForm((current) => ({ ...current, itinerary: current.itinerary.map((day, i) => i === index ? { ...day, [field]: value } : day) }));
   const addItineraryDay = () => setForm((current) => ({ ...current, itinerary: [...current.itinerary, { day: current.itinerary.length + 1, title: "", description: "", meals: [] }] }));
   const removeItineraryDay = (index) => setForm((current) => ({ ...current, itinerary: current.itinerary.filter((_, i) => i !== index).map((day, i) => ({ ...day, day: i + 1 })) }));
@@ -1561,6 +1572,7 @@ function Admin() {
             ["overview", "Overview", LayoutDashboard],
             ["packages", "Packages", PackageIcon],
             ["bookings", "Bookings", ClipboardList],
+            ["payments", "Payments", Wallet],
             ["inquiries", "Inquiries", Mail],
             ["users", "Customers", Users],
             ["security", "Security", ShieldCheck],
@@ -1774,6 +1786,31 @@ function Admin() {
             <AdminBookings rows={bookings} patch={patch} />
           </div>
         )}
+        {tab === "payments" && (
+          <div className="admin-panel">
+            <h2>Payment submissions</h2>
+            <p>Verify that the money has actually reached the agency account or that cash was received before approving a payment.</p>
+            {payments.length ? (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Customer / Booking</th><th>Amount</th><th>Method & reference</th><th>Proof</th><th>Status</th><th>Review</th></tr></thead>
+                  <tbody>
+                    {payments.map((p) => (
+                      <tr key={p._id}>
+                        <td>{p.user?.name || "Customer"}<small>{p.user?.email || ""}</small><small>{p.booking?.bookingCode || "Booking"} </small></td>
+                        <td>{money(p.amount)}</td>
+                        <td>{(p.method || "").replace("_", " ")}<small>{p.transactionReference || "No reference"}</small></td>
+                        <td>{p.proofUrl ? <a href={p.proofUrl} target="_blank" rel="noreferrer">Open proof</a> : "—"}</td>
+                        <td><span className={"status " + p.status}>{p.status}</span>{p.adminNote && <small>{p.adminNote}</small>}</td>
+                        <td>{p.status === "submitted" ? <div className="row-actions"><button className="btn btn-dark" type="button" onClick={() => reviewPayment(p._id, "verify")}>Verify</button><button className="btn btn-outline" type="button" onClick={() => reviewPayment(p._id, "reject")}>Reject</button></div> : "Reviewed"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <div className="empty"><Wallet size={32}/><h3>No payment submissions yet</h3><p>Customer payment submissions will appear here for review.</p></div>}
+          </div>
+        )}
         {tab === "inquiries" && (
           <div className="admin-panel">
             <h2>Trip inquiries</h2>
@@ -1945,20 +1982,7 @@ function AdminBookings({ rows, patch }) {
                   )}
                 </select>
               </td>
-              <td>
-                <select
-                  value={b.paymentStatus}
-                  onChange={(e) =>
-                    patch("/admin/bookings/" + b._id, {
-                      paymentStatus: e.target.value,
-                    })
-                  }
-                >
-                  {["pending", "paid", "refunded"].map((x) => (
-                    <option>{x}</option>
-                  ))}
-                </select>
-              </td>
+              <td><span className={"status " + b.paymentStatus}>{b.paymentStatus}</span><small>Paid: {money(b.paidAmount)} · Balance: {money(b.balanceAmount)}</small></td>
             </tr>
           ))}
         </tbody>
