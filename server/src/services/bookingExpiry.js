@@ -27,7 +27,7 @@ export async function expireUnpaidAdvanceBookings() {
             paymentPlan: "advance",
             bookingStatus: "pending",
             paymentStatus: { $in: ["pending", "partially_paid"] },
-            paidAmount: { $lt: 1 },
+            $expr: { $lt: ["$paidAmount", "$depositAmount"] },
             advanceDueAt: { $lte: now },
           },
           { $set: { bookingStatus: "cancelled" } },
