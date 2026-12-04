@@ -1348,6 +1348,7 @@ function Admin() {
       duration: "4 Nights / 5 Days",
       days: 5,
       price: 19999,
+      availableSeats: 20,
       image:
         "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
       shortDescription: "",
@@ -1384,6 +1385,7 @@ function Admin() {
       duration: "4 Nights / 5 Days",
       days: 5,
       price: 19999,
+      availableSeats: 20,
       image: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=85",
       shortDescription: "",
       description: "",
@@ -1399,6 +1401,7 @@ function Admin() {
       duration: pkg.duration || "",
       days: pkg.days || 5,
       price: pkg.price ?? 0,
+      availableSeats: pkg.availableSeats ?? 20,
       image: pkg.image || "",
       shortDescription: pkg.shortDescription || "",
       description: pkg.description || "",
@@ -1411,7 +1414,7 @@ function Admin() {
     e.preventDefault();
     setError("");
     try {
-      const payload = { ...form, price: Number(form.price), days: Number(form.days) };
+      const payload = { ...form, price: Number(form.price), days: Number(form.days), availableSeats: Number(form.availableSeats) };
       if (editingPackageId) {
         await request("/admin/packages/" + editingPackageId, {
           method: "PUT",
@@ -1561,6 +1564,7 @@ function Admin() {
                   "destination",
                   "duration",
                   "price",
+                  "availableSeats",
                   "image",
                   "shortDescription",
                   "description",
@@ -1569,6 +1573,9 @@ function Admin() {
                     {k.replace(/[A-Z]/g, " $&")}
                     <input
                       required
+                      type={k === "price" || k === "availableSeats" ? "number" : "text"}
+                      min={k === "availableSeats" ? 0 : undefined}
+                      step={k === "availableSeats" ? 1 : undefined}
                       value={form[k]}
                       onChange={(e) =>
                         setForm({ ...form, [k]: e.target.value })
