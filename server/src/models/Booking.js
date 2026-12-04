@@ -13,11 +13,19 @@ const bookingSchema = new mongoose.Schema(
     travelerDetails: [{ name: String, age: Number }],
     contactPhone: String,
     specialRequests: String,
-    totalAmount: Number,
-    depositAmount: Number,
+    totalAmount: { type: Number, default: 0, min: 0 },
+    depositAmount: { type: Number, default: 0, min: 0 },
+    paymentPlan: {
+      type: String,
+      enum: ["full", "advance"],
+      default: "advance",
+    },
+    paidAmount: { type: Number, default: 0, min: 0 },
+    balanceAmount: { type: Number, default: 0, min: 0 },
+    advanceDueAt: Date,
     paymentStatus: {
       type: String,
-      enum: ["pending", "paid", "refunded"],
+      enum: ["pending", "partially_paid", "paid", "refunded"],
       default: "pending",
     },
     bookingStatus: {
