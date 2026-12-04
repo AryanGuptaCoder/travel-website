@@ -5,6 +5,7 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Package from "../models/Package.js";
 import Booking from "../models/Booking.js";
+import Payment from "../models/Payment.js";
 import Inquiry from "../models/Inquiry.js";
 import { protect, allow } from "../middleware/auth.js";
 const r = Router();
@@ -112,6 +113,7 @@ r.post("/bookings", protect, async (req, res) => {
       travelerDetails,
       contactPhone,
       specialRequests,
+      paymentPlan = "advance",
     } = req.body || {};
     const travelerCount = Number(travelers);
     const parsedTravelDate = new Date(travelDate);
@@ -120,6 +122,8 @@ r.post("/bookings", protect, async (req, res) => {
       return res.status(400).json({ message: "Choose a valid future travel date" });
     if (!Number.isInteger(travelerCount) || travelerCount < 1)
       return res.status(400).json({ message: "Choose at least 1 traveler" });
+    if (!["full", "advance"].includes(paymentPlan))
+      return res.status(400).json({ message: "Choose full payment or 25% advance" });
 
     session = await mongoose.startSession();
     let booking;
@@ -165,13 +169,17 @@ r.post("/bookings", protect, async (req, res) => {
         specialRequests,
         totalAmount: total,
         depositAmount: Math.ceil(total * 0.25),
+        paymentPlan,
+        paidAmount: 0,
+        balanceAmount: total,
+        advanceDueAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
       await booking.save({ session });
     });
 
     await booking.populate("package");
     return res.status(201).json({
-      message: "Booking request created. Pay the deposit to confirm your trip.",
+      message: "Booking request created. Submit payment for admin verification.",
       booking,
     });
   } catch (e) {
@@ -182,6 +190,48 @@ r.post("/bookings", protect, async (req, res) => {
     if (session) await session.endSession();
   }
 });
+r.post("/payments/manual/:bookingId", protect, async (req, res) => {
+  try {
+    const { amount, method, transactionReference, proofUrl } = req.body || {};
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0)
+      return res.status(400).json({ message: "Enter a valid payment amount" });
+    if (!["upi", "bank_transfer", "cash"].includes(method))
+      return res.status(400).json({ message: "Choose a supported manual payment method" });
+    if (!transactionReference || typeof transactionReference !== "string" || !transactionReference.trim())
+      return res.status(400).json({ message: "A transaction or receipt reference is required" });
+
+    const booking = await Booking.findOne({ _id: req.params.bookingId, user: req.user._id });
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
+    if (["cancelled", "completed"].includes(booking.bookingStatus))
+      return res.status(400).json({ message: "This booking cannot accept payments" });
+    const pending = await Payment.aggregate([
+      { $match: { booking: booking._id, status: "submitted" } },
+      { $group: { _id: null, amount: { $sum: "$amount" } } },
+    ]);
+    const pendingAmount = pending[0]?.amount || 0;
+    if (value + booking.paidAmount + pendingAmount > booking.totalAmount)
+      return res.status(400).json({ message: "Payment exceeds the outstanding booking balance" });
+
+    const payment = await Payment.create({
+      booking: booking._id,
+      user: req.user._id,
+      amount: value,
+      method,
+      transactionReference: transactionReference.trim(),
+      proofUrl: typeof proofUrl === "string" ? proofUrl.trim() : undefined,
+    });
+    return res.status(201).json({
+      message: "Payment submitted. It will remain pending until the agency verifies it.",
+      payment,
+    });
+  } catch (e) {
+    return res.status(400).json({ message: e.message || "Could not submit payment" });
+  }
+});
+r.get("/payments/mine", protect, async (req, res) =>
+  res.json(await Payment.find({ user: req.user._id }).populate("booking", "bookingCode totalAmount travelDate").sort({ createdAt: -1 })),
+);
 r.get("/bookings/mine", protect, async (req, res) =>
   res.json(
     await Booking.find({ user: req.user._id })
@@ -336,17 +386,66 @@ r.get("/admin/bookings", protect, allow("admin"), async (req, res) =>
   ),
 );
 r.patch("/admin/bookings/:id", protect, allow("admin"), async (req, res) => {
-  const b = await Booking.findByIdAndUpdate(
-    req.params.id,
-    {
-      bookingStatus: req.body.bookingStatus,
-      paymentStatus: req.body.paymentStatus,
-    },
-    { new: true },
-  )
+  const updates = {};
+  if (["pending", "confirmed", "cancelled", "completed"].includes(req.body.bookingStatus))
+    updates.bookingStatus = req.body.bookingStatus;
+  const b = await Booking.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true })
     .populate("user", "name email")
     .populate("package", "title");
+  if (!b) return res.status(404).json({ message: "Booking not found" });
   res.json(b);
+});
+r.get("/admin/payments", protect, allow("admin"), async (req, res) =>
+  res.json(await Payment.find().populate("user", "name email").populate("booking", "bookingCode totalAmount paidAmount balanceAmount paymentStatus").sort({ createdAt: -1 })),
+);
+r.patch("/admin/payments/:id", protect, allow("admin"), async (req, res) => {
+  const { decision, adminNote } = req.body || {};
+  if (!["verify", "reject"].includes(decision))
+    return res.status(400).json({ message: "Choose verify or reject" });
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      const payment = await Payment.findOne({ _id: req.params.id, status: "submitted" }).session(session);
+      if (!payment) {
+        const error = new Error("Payment not found or already reviewed");
+        error.status = 404;
+        throw error;
+      }
+      const booking = await Booking.findById(payment.booking).session(session);
+      if (!booking || ["cancelled", "completed"].includes(booking.bookingStatus)) {
+        const error = new Error("The related booking cannot be updated");
+        error.status = 400;
+        throw error;
+      }
+      payment.status = decision === "verify" ? "verified" : "rejected";
+      payment.adminNote = typeof adminNote === "string" ? adminNote.trim().slice(0, 500) : "";
+      if (decision === "verify") {
+        if (booking.paidAmount + payment.amount > booking.totalAmount) {
+          const error = new Error("Verified amount would exceed the booking total");
+          error.status = 400;
+          throw error;
+        }
+        booking.paidAmount += payment.amount;
+        booking.balanceAmount = Math.max(0, booking.totalAmount - booking.paidAmount);
+        booking.paymentStatus = booking.balanceAmount === 0 ? "paid" : "partially_paid";
+        payment.verifiedBy = req.user._id;
+        payment.verifiedAt = new Date();
+        if (booking.paymentPlan === "advance" && booking.paidAmount >= booking.depositAmount)
+          booking.bookingStatus = "confirmed";
+        await booking.save({ session });
+      }
+      await payment.save({ session });
+      result = payment;
+    });
+    await result.populate("user", "name email");
+    await result.populate("booking", "bookingCode totalAmount paidAmount balanceAmount paymentStatus");
+    return res.json({ message: decision === "verify" ? "Payment verified" : "Payment rejected", payment: result });
+  } catch (e) {
+    return res.status(e.status || 400).json({ message: e.message || "Could not review payment" });
+  } finally {
+    await session.endSession();
+  }
 });
 r.get("/admin/inquiries", protect, allow("admin"), async (req, res) =>
   res.json(await Inquiry.find().sort({ createdAt: -1 })),
