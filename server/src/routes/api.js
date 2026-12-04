@@ -1,4 +1,5 @@
 import { Router } from "express";
+import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
@@ -102,6 +103,7 @@ r.post("/inquiries", async (req, res) => {
   }
 });
 r.post("/bookings", protect, async (req, res) => {
+  let session;
   try {
     const {
       packageId,
@@ -110,46 +112,74 @@ r.post("/bookings", protect, async (req, res) => {
       travelerDetails,
       contactPhone,
       specialRequests,
-    } = req.body;
-    const p = await Package.findById(packageId);
-    if (!p || !p.active)
-      return res.status(404).json({ message: "Package unavailable" });
-    if (new Date(travelDate) <= new Date())
-      return res.status(400).json({ message: "Choose a future travel date" });
-    if (
-      !Number.isInteger(Number(travelers)) ||
-      travelers < 1 ||
-      travelers > p.maxGroupSize
-    )
-      return res
-        .status(400)
-        .json({ message: `Choose between 1 and ${p.maxGroupSize} travelers` });
-    if (p.availableSeats < Number(travelers))
-      return res.status(409).json({ message: "Not enough seats available" });
-    p.availableSeats -= Number(travelers);
-    await p.save();
-    const total = p.price * Number(travelers);
-    const b = await Booking.create({
-      bookingCode: "WW" + Date.now().toString().slice(-8),
-      user: req.user._id,
-      package: p._id,
-      travelDate,
-      travelers,
-      travelerDetails,
-      contactPhone,
-      specialRequests,
-      totalAmount: total,
-      depositAmount: Math.ceil(total * 0.25),
-    });
-    res
-      .status(201)
-      .json({
-        message:
-          "Booking request created. Pay the deposit to confirm your trip.",
-        booking: await b.populate("package"),
+    } = req.body || {};
+    const travelerCount = Number(travelers);
+    const parsedTravelDate = new Date(travelDate);
+
+    if (!travelDate || Number.isNaN(parsedTravelDate.getTime()) || parsedTravelDate <= new Date())
+      return res.status(400).json({ message: "Choose a valid future travel date" });
+    if (!Number.isInteger(travelerCount) || travelerCount < 1)
+      return res.status(400).json({ message: "Choose at least 1 traveler" });
+
+    session = await mongoose.startSession();
+    let booking;
+
+    await session.withTransaction(async () => {
+      const packageInfo = await Package.findById(packageId).session(session);
+      if (!packageInfo || !packageInfo.active) {
+        const error = new Error("Package unavailable");
+        error.status = 404;
+        throw error;
+      }
+      if (travelerCount > packageInfo.maxGroupSize) {
+        const error = new Error(`Choose between 1 and ${packageInfo.maxGroupSize} travelers`);
+        error.status = 400;
+        throw error;
+      }
+
+      // Conditional atomic decrement prevents concurrent bookings from overselling seats.
+      const updatedPackage = await Package.findOneAndUpdate(
+        {
+          _id: packageInfo._id,
+          active: true,
+          availableSeats: { $gte: travelerCount },
+        },
+        { $inc: { availableSeats: -travelerCount } },
+        { new: true, session },
+      );
+      if (!updatedPackage) {
+        const error = new Error("Not enough seats available");
+        error.status = 409;
+        throw error;
+      }
+
+      const total = updatedPackage.price * travelerCount;
+      booking = new Booking({
+        bookingCode: "WW" + Date.now().toString().slice(-8),
+        user: req.user._id,
+        package: updatedPackage._id,
+        travelDate: parsedTravelDate,
+        travelers: travelerCount,
+        travelerDetails,
+        contactPhone,
+        specialRequests,
+        totalAmount: total,
+        depositAmount: Math.ceil(total * 0.25),
       });
+      await booking.save({ session });
+    });
+
+    await booking.populate("package");
+    return res.status(201).json({
+      message: "Booking request created. Pay the deposit to confirm your trip.",
+      booking,
+    });
   } catch (e) {
-    res.status(400).json({ message: e.message || "Could not create booking" });
+    return res.status(e.status || 400).json({
+      message: e.message || "Could not create booking",
+    });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 r.get("/bookings/mine", protect, async (req, res) =>
@@ -160,25 +190,58 @@ r.get("/bookings/mine", protect, async (req, res) =>
   ),
 );
 r.patch("/bookings/:id/cancel", protect, async (req, res) => {
-  const b = await Booking.findOne({
-    _id: req.params.id,
-    user: req.user._id,
-  }).populate("package");
-  if (!b) return res.status(404).json({ message: "Booking not found" });
-  if (["cancelled", "completed"].includes(b.bookingStatus))
-    return res
-      .status(400)
-      .json({ message: "This booking cannot be cancelled" });
-  b.bookingStatus = "cancelled";
-  await b.save();
-  await Package.findByIdAndUpdate(b.package._id, {
-    $inc: { availableSeats: b.travelers },
-  });
-  res.json({
-    message:
-      "Cancellation request recorded. Refunds are subject to the cancellation policy.",
-    booking: b,
-  });
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let booking;
+
+    await session.withTransaction(async () => {
+      // Only the request that changes the status can restore the reserved seats.
+      booking = await Booking.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          user: req.user._id,
+          bookingStatus: { $nin: ["cancelled", "completed"] },
+        },
+        { $set: { bookingStatus: "cancelled" } },
+        { new: true, session },
+      );
+
+      if (!booking) {
+        const existing = await Booking.findOne({
+          _id: req.params.id,
+          user: req.user._id,
+        }).session(session);
+        const error = new Error(
+          existing ? "This booking cannot be cancelled" : "Booking not found",
+        );
+        error.status = existing ? 400 : 404;
+        throw error;
+      }
+
+      const seatUpdate = await Package.updateOne(
+        { _id: booking.package },
+        { $inc: { availableSeats: booking.travelers } },
+        { session },
+      );
+      if (seatUpdate.matchedCount !== 1) {
+        throw new Error("Could not restore package availability");
+      }
+    });
+
+    await booking.populate("package");
+    return res.json({
+      message:
+        "Cancellation request recorded. Refunds are subject to the cancellation policy.",
+      booking,
+    });
+  } catch (e) {
+    return res.status(e.status || 400).json({
+      message: e.message || "Could not cancel booking",
+    });
+  } finally {
+    if (session) await session.endSession();
+  }
 });
 r.get("/wishlist", protect, async (req, res) =>
   res.json(
