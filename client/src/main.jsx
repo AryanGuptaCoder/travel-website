@@ -1324,14 +1324,6 @@ function Dashboard() {
 function Admin() {
   const { logout } = useAuth(),
     [tab, setTab] = useState("overview"),
-    [passwordForm, setPasswordForm] = useState({
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    }),
-    [passwordMessage, setPasswordMessage] = useState(""),
-    [passwordError, setPasswordError] = useState(""),
-    [passwordBusy, setPasswordBusy] = useState(false),
     [stats, setStats] = useState(null),
     [packages, setPackages] = useState([]),
     [bookings, setBookings] = useState([]),
@@ -1400,40 +1392,6 @@ function Admin() {
       load();
     }
   };
-  const changeAdminPassword = async (e) => {
-    e.preventDefault();
-    setPasswordMessage("");
-    setPasswordError("");
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      setPasswordError("New password and confirmation do not match.");
-      return;
-    }
-    if (passwordForm.newPassword.length < 12) {
-      setPasswordError("Use at least 12 characters for your new password.");
-      return;
-    }
-    setPasswordBusy(true);
-    try {
-      const d = await request("/admin/change-password", {
-        method: "POST",
-        body: JSON.stringify({
-          currentPassword: passwordForm.currentPassword,
-          newPassword: passwordForm.newPassword,
-        }),
-      });
-      localStorage.setItem("wanderly_token", d.token);
-      setPasswordMessage(d.message);
-      setPasswordForm({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-    } catch (e) {
-      setPasswordError(e.message);
-    } finally {
-      setPasswordBusy(false);
-    }
-  };
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar">
@@ -1450,7 +1408,6 @@ function Admin() {
             ["bookings", "Bookings", ClipboardList],
             ["inquiries", "Inquiries", Mail],
             ["users", "Customers", Users],
-            ["security", "Security", ShieldCheck],
           ].map(([k, l, I]) => (
             <button
               key={k}
@@ -1655,76 +1612,6 @@ function Admin() {
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-        {tab === "security" && (
-          <div className="admin-panel">
-            <h2>Administrator security</h2>
-            <p>
-              Change the administrator password. Your current password is
-              required to authorize this change.
-            </p>
-            <form className="admin-form" onSubmit={changeAdminPassword}>
-              <label>
-                Current password
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={passwordForm.currentPassword}
-                  onChange={(e) =>
-                    setPasswordForm({
-                      ...passwordForm,
-                      currentPassword: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                New password
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  minLength="12"
-                  maxLength="128"
-                  required
-                  value={passwordForm.newPassword}
-                  onChange={(e) =>
-                    setPasswordForm({
-                      ...passwordForm,
-                      newPassword: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Confirm new password
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  minLength="12"
-                  maxLength="128"
-                  required
-                  value={passwordForm.confirmPassword}
-                  onChange={(e) =>
-                    setPasswordForm({
-                      ...passwordForm,
-                      confirmPassword: e.target.value,
-                    })
-                  }
-                />
-              </label>
-              <small>
-                Use at least 12 characters. A unique passphrase is recommended.
-              </small>
-              {passwordError && <div className="error">{passwordError}</div>}
-              {passwordMessage && (
-                <div className="success">{passwordMessage}</div>
-              )}
-              <button className="btn btn-dark" disabled={passwordBusy}>
-                {passwordBusy ? "Updating…" : "Change password"}
-              </button>
-            </form>
           </div>
         )}
         {tab === "users" && (
