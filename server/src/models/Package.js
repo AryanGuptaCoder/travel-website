@@ -1,3 +1,36 @@
-import mongoose from 'mongoose';
-const packageSchema = new mongoose.Schema({title:{type:String,required:true},slug:{type:String,unique:true},destination:{type:String,required:true},country:{type:String,default:'India'},category:{type:String,default:'Adventure'},duration:{type:String,required:true},days:{type:Number,default:5},price:{type:Number,required:true},rating:{type:Number,default:4.8},reviews:{type:Number,default:0},image:{type:String,required:true},gallery:[String],shortDescription:String,description:String,highlights:[String],inclusions:[String],exclusions:[String],itinerary:[{day:Number,title:String,description:String,meals:[String]}],hotelCategory:{type:String,default:'4 Star'},groupType:{type:String,default:'Private'},withFlights:{type:Boolean,default:false},maxGroupSize:{type:Number,default:12},difficulty:{type:String,default:'Easy'},bestSeason:String,availableSeats:{type:Number,default:20},featured:{type:Boolean,default:false},active:{type:Boolean,default:true}}, {timestamps:true});
-export default mongoose.model('Package',packageSchema);
+import mongoose from "mongoose";
+const packageSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true },
+    slug: { type: String, unique: true },
+    destination: { type: String, required: true },
+    country: { type: String, default: "India" },
+    category: { type: String, default: "Adventure" },
+    duration: { type: String, required: true },
+    days: { type: Number, default: 5 },
+    price: { type: Number, required: true },
+    rating: { type: Number, default: 4.8 },
+    reviews: { type: Number, default: 0 },
+    image: { type: String, required: true },
+    gallery: [String],
+    shortDescription: String,
+    description: String,
+    highlights: [String],
+    inclusions: [String],
+    exclusions: [String],
+    itinerary: [
+      { day: Number, title: String, description: String, meals: [String] },
+    ],
+    hotelCategory: { type: String, default: "4 Star" },
+    groupType: { type: String, default: "Private" },
+    withFlights: { type: Boolean, default: false },
+    maxGroupSize: { type: Number, default: 12 },
+    difficulty: { type: String, default: "Easy" },
+    bestSeason: String,
+    availableSeats: { type: Number, default: 20 },
+    featured: { type: Boolean, default: false },
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+export default mongoose.model("Package", packageSchema);
