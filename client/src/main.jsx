@@ -1609,7 +1609,7 @@ function Admin() {
                 </label>
                 <div className="row-actions">
                   <button className="btn btn-dark" type="submit">{editingPackageId ? "Save changes" : "Save package"}</button>
-                  <button className="btn btn-light" type="button" onClick={() => { setShowForm(false); resetPackageForm(); }}>Cancel</button>
+                  <button className="btn btn-outline" type="button" onClick={() => { setShowForm(false); resetPackageForm(); }}>Cancel</button>
                 </div>
               </form>
             )}
